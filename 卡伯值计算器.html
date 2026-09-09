@@ -85,7 +85,6 @@
             transition: font-size 0.1s;
             padding: 2px 0;
         }
-        /* 长文本自动缩小 */
         .tab-name.shrink {
             font-size: 10px !important;
         }
@@ -229,6 +228,36 @@
             margin-bottom: 4px;
             display: flex;
             justify-content: space-between;
+            align-items: center;
+            padding: 0 2px;
+        }
+        .history-title .title-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .history-title .title-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .history-title .clear-btn {
+            font-size: 11px;
+            color: #ef4444;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        .history-title .clear-btn:active {
+            background: #fee2e2;
+        }
+        .history-title .count-badge {
+            font-weight: 400;
+            font-size: 10px;
+            color: #94a3b8;
         }
         .history-list {
             display: flex;
@@ -271,6 +300,27 @@
             color: #94a3b8;
             text-align: center;
             padding: 16px 0;
+        }
+        .load-more-btn {
+            width: 100%;
+            padding: 6px 0;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            color: #475569;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.1s;
+            margin-top: 4px;
+        }
+        .load-more-btn:active {
+            background: #e2e8f0;
+            transform: scale(0.98);
+        }
+        .load-more-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
 
         /* 工具类 */
@@ -336,22 +386,24 @@
     (function() {
         // ---------- 核心数据 ----------
         const DEFAULT_TAB_NAMES = ['卡伯值1', '卡伯值2', '卡伯值3', '卡伯值4', '卡伯值5'];
-        // 每个tab独立存储: { v1, ratio, v2, t, history, name }
+        const PAGE_SIZE = 20;          // 每页显示20条
+        const MAX_HISTORY = 100000;    // 最大历史记录数
+        
         let tabsData = [];
         let activeTabIndex = 0;
+        // 每个标签页的加载页数
+        let historyPages = {};
 
         // ---------- 工具函数 (根据C代码移植) ----------
         function get_kappa_temperature_correction_factor(n) {
-            // 检查条件: round(10*n) % 5 != 0 或 n不在[18, 34.5]范围
             const rounded = Math.round(10 * n);
             if (rounded % 5 !== 0 || n > 34.5 || n < 18.0) return -1.0;
             
-            // 温度校正系数表 (索引0-68, 对应18.0到34.5, 步长0.5)
             const chart = [
                 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                0.0, 0.0, 0.0, 0.0, 0.0, 
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                 1.091, 1.091, 1.078, 1.078, 1.065, 1.065, 1.052, 1.0455, 1.039, 1.0325,
                 1.026, 1.0195, 1.013, 1.0065, 1.0, 0.9935, 0.987, 0.9803, 0.974, 0.9675,
                 0.961, 0.961, 0.948, 0.948, 0.935, 0.935, 0.922, 0.922, 0.9181, 0.9122,
@@ -359,13 +411,12 @@
             ];
             
             const index = Math.round(10 * n) / 5;
-            return chart[index] || -1.0;
+            return chart[index] ?? -1.0;
         }
 
         function get_kappa_volume_correction_factor(n) {
             if (n <= 0 || n > 49) return -1.0;
             
-            // 体积校正系数表 (索引0-49, 对应n值0-49)
             const chart = [
                 0.000, 0.902, 0.906, 0.910, 0.914, 0.918, 0.922, 0.926, 0.930, 0.934,
                 0.938, 0.942, 0.946, 0.950, 0.954, 0.958, 0.962, 0.966, 0.970, 0.975,
@@ -375,12 +426,11 @@
             ];
             
             const index = Math.round(n);
-            return chart[index] || -1.0;
+            return chart[index] ?? -1.0;
         }
 
         // ---------- 计算逻辑 ----------
         function computeKappa(v1, ratio, v2, t) {
-            // 基本校验
             if (v1 <= 0 || ratio <= 0 || v2 < 0 || t < 0) {
                 return { error: '请输入有效正数' };
             }
@@ -392,13 +442,11 @@
             
             const n = deltav * ratio;
             
-            // 获取温度校正系数
             const ft = get_kappa_temperature_correction_factor(t);
             if (ft < 0) {
                 return { error: '温度错误 (需18~34.5且10*t为5的倍数)' };
             }
             
-            // 获取体积校正系数
             const fv = get_kappa_volume_correction_factor(n);
             if (fv < 0) {
                 return { error: '体积错误 (n需在(0,49]范围)' };
@@ -429,7 +477,6 @@
                     const parsed = JSON.parse(raw);
                     if (Array.isArray(parsed) && parsed.length === 5) {
                         tabsData = parsed;
-                        // 保证每个tab有history
                         tabsData.forEach((tab, idx) => {
                             if (!tab.history) tab.history = [];
                             if (!tab.name) tab.name = DEFAULT_TAB_NAMES[idx];
@@ -437,12 +484,14 @@
                             if (tab.ratio === undefined) tab.ratio = '';
                             if (tab.v2 === undefined) tab.v2 = '';
                             if (tab.t === undefined) tab.t = '';
+                            // 初始化分页状态
+                            if (!historyPages[idx]) historyPages[idx] = 1;
                         });
                         return;
                     }
                 }
             } catch (e) {}
-            // 默认初始化
+            
             tabsData = DEFAULT_TAB_NAMES.map((name, i) => ({
                 name: name,
                 v1: '',
@@ -451,6 +500,10 @@
                 t: '',
                 history: []
             }));
+            // 初始化分页状态
+            tabsData.forEach((_, idx) => {
+                historyPages[idx] = 1;
+            });
         }
 
         function saveToStorage() {
@@ -561,43 +614,43 @@
             // 历史记录
             const historyWrap = document.createElement('div');
             historyWrap.className = 'history-wrap';
+            
             const historyTitle = document.createElement('div');
             historyTitle.className = 'history-title';
-            historyTitle.innerHTML = `<span>📋 历史记录</span><span style="font-weight:400;font-size:10px;color:#94a3b8;">${tab.history ? tab.history.length : 0}条</span>`;
+            historyTitle.innerHTML = `
+                <div class="title-left">
+                    <span>📋 历史记录</span>
+                    <span class="count-badge">${tab.history ? tab.history.length : 0}条</span>
+                </div>
+                <div class="title-actions">
+                    <button class="clear-btn" id="clearHistoryBtn">清空</button>
+                </div>
+            `;
             historyWrap.appendChild(historyTitle);
 
+            // 历史列表容器
             const historyList = document.createElement('div');
             historyList.className = 'history-list';
-            if (tab.history && tab.history.length > 0) {
-                const items = [...tab.history].reverse().slice(0, 20);
-                items.forEach(record => {
-                    const row = document.createElement('div');
-                    row.className = 'history-item';
-                    const timeSpan = document.createElement('span');
-                    timeSpan.className = 'h-time';
-                    timeSpan.textContent = record.time || '';
-                    const dataSpan = document.createElement('span');
-                    dataSpan.className = 'h-data';
-                    dataSpan.innerHTML = `
-                        <span>v₁=${record.v1?.toFixed(1)??''}</span>
-                        <span>ratio=${record.ratio?.toFixed(4)??''}</span>
-                        <span>v₂=${record.v2?.toFixed(1)??''}</span>
-                        <span>t=${record.t?.toFixed(1)??''}</span>
-                        <span>κ=${record.kappa?.toFixed(2)??''}</span>
-                        <span>Δ%=${record.deltavRatio?.toFixed(2)??''}</span>
-                    `;
-                    row.appendChild(timeSpan);
-                    row.appendChild(dataSpan);
-                    historyList.appendChild(row);
-                });
-            } else {
-                const empty = document.createElement('div');
-                empty.className = 'history-empty';
-                empty.textContent = '暂无计算记录';
-                historyList.appendChild(empty);
-            }
+            historyList.id = 'historyList';
             historyWrap.appendChild(historyList);
+            
             container.appendChild(historyWrap);
+
+            // 渲染历史记录（分页）
+            renderHistoryPage(activeTabIndex);
+
+            // 绑定清空按钮事件
+            const clearBtn = document.getElementById('clearHistoryBtn');
+            if (clearBtn) {
+                clearBtn.addEventListener('click', () => {
+                    if (confirm(`确认清空"${tab.name}"的所有历史记录？`)) {
+                        tabsData[activeTabIndex].history = [];
+                        historyPages[activeTabIndex] = 1;
+                        saveToStorage();
+                        renderContent();
+                    }
+                });
+            }
 
             // 如果已计算过，恢复上次结果显示
             if (tab.history && tab.history.length > 0) {
@@ -605,6 +658,81 @@
                 updateResultDisplay(last);
             } else {
                 document.querySelectorAll('.result-item span').forEach(el => el.textContent = '--');
+            }
+        }
+
+        // 渲染历史记录的分页内容
+        function renderHistoryPage(tabIndex) {
+            const tab = tabsData[tabIndex];
+            if (!tab) return;
+            
+            const historyList = document.getElementById('historyList');
+            if (!historyList) return;
+            
+            // 清空但保留"加载更多"按钮（如果有）
+            historyList.innerHTML = '';
+            
+            const total = tab.history.length;
+            if (total === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'history-empty';
+                empty.textContent = '暂无计算记录';
+                historyList.appendChild(empty);
+                return;
+            }
+            
+            const currentPage = historyPages[tabIndex] || 1;
+            const totalPages = Math.ceil(total / PAGE_SIZE);
+            const displayCount = Math.min(currentPage * PAGE_SIZE, total);
+            
+            // 获取要显示的数据（最新的在前）
+            const items = [...tab.history].reverse().slice(0, displayCount);
+            
+            // 渲染每条记录
+            items.forEach(record => {
+                const row = document.createElement('div');
+                row.className = 'history-item';
+                const timeSpan = document.createElement('span');
+                timeSpan.className = 'h-time';
+                timeSpan.textContent = record.time || '';
+                const dataSpan = document.createElement('span');
+                dataSpan.className = 'h-data';
+                dataSpan.innerHTML = `
+                    <span>v₁=${record.v1?.toFixed(1)??''}</span>
+                    <span>ratio=${record.ratio?.toFixed(4)??''}</span>
+                    <span>v₂=${record.v2?.toFixed(1)??''}</span>
+                    <span>t=${record.t?.toFixed(1)??''}</span>
+                    <span>κ=${record.kappa?.toFixed(2)??''}</span>
+                    <span>Δ%=${record.deltavRatio?.toFixed(2)??''}</span>
+                `;
+                row.appendChild(timeSpan);
+                row.appendChild(dataSpan);
+                historyList.appendChild(row);
+            });
+            
+            // 如果还有更多数据，显示"加载更多"按钮
+            if (displayCount < total) {
+                const loadMoreBtn = document.createElement('button');
+                loadMoreBtn.className = 'load-more-btn';
+                const remaining = total - displayCount;
+                const nextBatch = Math.min(PAGE_SIZE, remaining);
+                loadMoreBtn.textContent = `加载更多 (剩余 ${remaining} 条，点击加载 ${nextBatch} 条)`;
+                loadMoreBtn.addEventListener('click', () => {
+                    historyPages[tabIndex] = (historyPages[tabIndex] || 1) + 1;
+                    renderHistoryPage(tabIndex);
+                    // 滚动到加载按钮位置
+                    const historyWrap = document.querySelector('.history-wrap');
+                    if (historyWrap) {
+                        historyWrap.scrollTop = historyWrap.scrollHeight;
+                    }
+                });
+                historyList.appendChild(loadMoreBtn);
+            }
+            
+            // 更新标题中的数量
+            const countBadge = document.querySelector('.count-badge');
+            if (countBadge) {
+                countBadge.textContent = `${total}条 (显示 ${displayCount}条)`;
             }
         }
 
@@ -632,24 +760,34 @@
             });
         }
 
-        // 计算逻辑
+        // 计算逻辑（带历史记录上限控制）
         function handleCalculate(tabIndex) {
             const tab = tabsData[tabIndex];
             if (!tab) return;
+            
             const v1 = parseFloat(tab.v1);
             const ratio = parseFloat(tab.ratio);
             const v2 = parseFloat(tab.v2);
             const t = parseFloat(tab.t);
+            
             if (isNaN(v1) || isNaN(ratio) || isNaN(v2) || isNaN(t)) {
                 alert('请完整填写所有输入框 (数值)');
                 return;
             }
+            
             const result = computeKappa(v1, ratio, v2, t);
             if (result.error) {
                 alert(result.error);
                 return;
             }
-            // 记录历史
+            
+            // 限制历史记录数量不超过 MAX_HISTORY
+            if (tab.history.length >= MAX_HISTORY) {
+                // 删除最旧的记录（保留最新的 MAX_HISTORY - 1 条）
+                const removeCount = tab.history.length - MAX_HISTORY + 1;
+                tab.history.splice(0, removeCount);
+            }
+            
             const record = {
                 time: new Date().toLocaleString('zh-CN', { hour12: false }),
                 v1: result.v1,
@@ -662,13 +800,24 @@
                 ft: result.ft,
                 deltav: result.deltav
             };
+            
             tab.history.push(record);
             saveToStorage();
+            
+            // 重置分页到第一页（显示最新数据）
+            historyPages[tabIndex] = 1;
+            
             // 更新界面
             renderContent();
-            // 滚动历史到底部
+            
+            // 滚动历史到底部（显示最新记录）
             const historyWrap = document.querySelector('.history-wrap');
-            if (historyWrap) historyWrap.scrollTop = historyWrap.scrollHeight;
+            if (historyWrap) {
+                setTimeout(() => {
+                    historyWrap.scrollTop = 0; // 滚动到顶部显示最新
+                }, 50);
+            }
+            
             // 更新结果块
             updateResultDisplay(record);
         }
@@ -677,6 +826,8 @@
         function setActiveTab(idx) {
             if (idx === activeTabIndex) return;
             activeTabIndex = idx;
+            // 重置该标签的分页（如果还没有）
+            if (!historyPages[idx]) historyPages[idx] = 1;
             renderTabs();
             renderContent();
             saveToStorage();
@@ -722,6 +873,7 @@
         function init() {
             loadFromStorage();
             if (activeTabIndex >= tabsData.length) activeTabIndex = 0;
+            if (!historyPages[activeTabIndex]) historyPages[activeTabIndex] = 1;
             renderTabs();
             renderContent();
         }
