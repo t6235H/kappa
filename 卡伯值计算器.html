@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>卡伯值计算器</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            user-select: none;
+        }
+        html, body {
+            height: 100%;
+            width: 100%;
+            background: #f5f7fb;
+            overflow: hidden;
+        }
+        #app {
+            height: 100%;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            background: #f5f7fb;
+            max-width: 480px;
+            margin: 0 auto;
+            box-shadow: 0 0 20px rgba(0,0,0,0.05);
+        }
+
+        /* 标签栏 – 紧凑且支持长文本换行缩小 */
+        .tabs-header {
+            display: flex;
+            background: white;
+            border-bottom: 1px solid #e6eaf0;
+            padding: 0 4px;
+            flex-shrink: 0;
+            min-height: 52px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+        .tabs-header::-webkit-scrollbar {
+            display: none;
+        }
+        .tab-item {
+            flex: 1 0 0;
+            min-width: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 4px;
+            border-bottom: 3px solid transparent;
+            color: #5f6b7a;
+            font-size: 13px;
+            font-weight: 500;
+            transition: 0.15s;
+            position: relative;
+            gap: 4px;
+            cursor: default;
+            text-align: center;
+            line-height: 1.2;
+            word-break: break-word;
+            white-space: normal;
+            min-height: 48px;
+        }
+        .tab-item.active {
+            border-bottom-color: #2563eb;
+            color: #1e293b;
+            background: #f8faff;
+        }
+        .tab-name {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 500;
+            line-height: 1.2;
+            max-width: 80px;
+            word-break: break-word;
+            white-space: normal;
+            text-align: center;
+            transition: font-size 0.1s;
+            padding: 2px 0;
+        }
+        /* 长文本自动缩小 */
+        .tab-name.shrink {
+            font-size: 10px !important;
+        }
+        .tab-edit-btn {
+            background: transparent;
+            border: none;
+            font-size: 14px;
+            padding: 0 2px;
+            color: #7e8c9e;
+            cursor: pointer;
+            flex-shrink: 0;
+            line-height: 1;
+            margin-left: 2px;
+        }
+        .tab-edit-btn:active {
+            color: #2563eb;
+        }
+
+        /* 内容区 – 填充剩余高度 */
+        .tab-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: white;
+            margin: 4px 6px 6px 6px;
+            border-radius: 16px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+            padding: 10px 12px 6px 12px;
+        }
+
+        /* 输入区域 – 2行2列 紧凑 */
+        .input-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px 10px;
+            margin-bottom: 8px;
+            flex-shrink: 0;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .input-group label {
+            font-size: 11px;
+            font-weight: 500;
+            color: #334155;
+            letter-spacing: 0.3px;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 6px 6px;
+            border: 1px solid #d1d9e6;
+            border-radius: 8px;
+            font-size: 14px;
+            background: #fafcff;
+            transition: 0.1s;
+            outline: none;
+            font-weight: 500;
+            color: #0b1e33;
+            height: 38px;
+        }
+        .input-group input:focus {
+            border-color: #2563eb;
+            background: white;
+            box-shadow: 0 0 0 2px rgba(37,99,235,0.1);
+        }
+
+        /* 计算按钮 – 黄色 小巧 */
+        .calc-btn-wrap {
+            display: flex;
+            justify-content: flex-end;
+            margin: 2px 0 6px 0;
+            flex-shrink: 0;
+        }
+        .calc-btn {
+            background: #facc15;
+            border: none;
+            border-radius: 20px;
+            padding: 6px 18px;
+            font-weight: 600;
+            font-size: 14px;
+            color: #0f172a;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+            cursor: pointer;
+            transition: 0.1s;
+            letter-spacing: 0.5px;
+            border: 1px solid #eab308;
+        }
+        .calc-btn:active {
+            background: #eab308;
+            transform: scale(0.96);
+        }
+
+        /* 浅蓝背景块 – 显示4个结果 */
+        .result-block {
+            background: #eef6ff;
+            border-radius: 10px;
+            padding: 6px 10px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px 2px;
+            flex-shrink: 0;
+            margin-bottom: 8px;
+            border: 1px solid #dce7f5;
+        }
+        .result-item {
+            font-size: 12px;
+            font-weight: 500;
+            color: #0b2b4a;
+            background: rgba(255,255,255,0.6);
+            padding: 2px 6px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+        .result-item span {
+            font-weight: 700;
+            color: #075985;
+        }
+
+        /* 历史记录 – 可滚动 占据剩余空间 */
+        .history-wrap {
+            flex: 1;
+            min-height: 80px;
+            max-height: 100%;
+            overflow-y: auto;
+            border-top: 1px solid #e9edf3;
+            padding-top: 6px;
+            margin-top: 2px;
+            background: #fafcff;
+            border-radius: 0 0 12px 12px;
+        }
+        .history-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            padding-bottom: 8px;
+        }
+        .history-item {
+            background: white;
+            border-radius: 8px;
+            padding: 4px 8px;
+            font-size: 11px;
+            color: #1e293b;
+            border: 1px solid #eef2f6;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 2px 8px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+        }
+        .history-item .h-time {
+            color: #64748b;
+            font-weight: 500;
+            font-size: 10px;
+            min-width: 70px;
+        }
+        .history-item .h-data {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0 10px;
+        }
+        .history-item .h-data span {
+            background: #f1f5f9;
+            padding: 0 4px;
+            border-radius: 4px;
+            font-size: 10px;
+        }
+        .history-empty {
+            font-size: 12px;
+            color: #94a3b8;
+            text-align: center;
+            padding: 16px 0;
+        }
+
+        /* 工具类 */
+        .flex-1 { flex: 1; }
+        .mt-1 { margin-top: 4px; }
+
+        /* 标签编辑弹窗 */
+        .edit-prompt-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 999;
+        }
+        .edit-prompt-box {
+            background: white;
+            padding: 20px 24px;
+            border-radius: 20px;
+            max-width: 280px;
+            width: 90%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+        }
+        .edit-prompt-box input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            font-size: 16px;
+            margin: 10px 0;
+        }
+        .edit-prompt-box .btn-row {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+        .edit-prompt-box .btn-row button {
+            padding: 6px 18px;
+            border-radius: 30px;
+            border: none;
+            font-weight: 500;
+        }
+        .edit-prompt-box .btn-row .btn-confirm {
+            background: #2563eb;
+            color: white;
+        }
+        .edit-prompt-box .btn-row .btn-cancel {
+            background: #e9edf3;
+            color: #1e293b;
+        }
+    </style>
+</head>
+<body>
+<div id="app">
+    <!-- 标签头 -->
+    <div class="tabs-header" id="tabsHeader"></div>
+    <!-- 内容 -->
+    <div class="tab-content" id="tabContent"></div>
+</div>
+
+<script>
+    (function() {
+        // ---------- 核心数据 ----------
+        const DEFAULT_TAB_NAMES = ['卡伯值1', '卡伯值2', '卡伯值3', '卡伯值4', '卡伯值5'];
+        // 每个tab独立存储: { v1, ratio, v2, t, history, name }
+        let tabsData = [];
+        let activeTabIndex = 0;
+
+        // ---------- 工具函数 (根据C代码移植) ----------
+        function get_kappa_temperature_correction_factor(n) {
+            // 检查条件: round(10*n) % 5 != 0 或 n不在[18, 34.5]范围
+            const rounded = Math.round(10 * n);
+            if (rounded % 5 !== 0 || n > 34.5 || n < 18.0) return -1.0;
+            
+            // 温度校正系数表 (索引0-68, 对应18.0到34.5, 步长0.5)
+            const chart = [
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0, 0.0, 
+                1.091, 1.091, 1.078, 1.078, 1.065, 1.065, 1.052, 1.0455, 1.039, 1.0325,
+                1.026, 1.0195, 1.013, 1.0065, 1.0, 0.9935, 0.987, 0.9803, 0.974, 0.9675,
+                0.961, 0.961, 0.948, 0.948, 0.935, 0.935, 0.922, 0.922, 0.9181, 0.9122,
+                0.9064, 0.9055, 0.8947, 0.8885
+            ];
+            
+            const index = Math.round(10 * n) / 5;
+            return chart[index] || -1.0;
+        }
+
+        function get_kappa_volume_correction_factor(n) {
+            if (n <= 0 || n > 49) return -1.0;
+            
+            // 体积校正系数表 (索引0-49, 对应n值0-49)
+            const chart = [
+                0.000, 0.902, 0.906, 0.910, 0.914, 0.918, 0.922, 0.926, 0.930, 0.934,
+                0.938, 0.942, 0.946, 0.950, 0.954, 0.958, 0.962, 0.966, 0.970, 0.975,
+                0.979, 0.983, 0.987, 0.991, 0.996, 1.000, 1.004, 1.009, 1.013, 1.017,
+                1.022, 1.026, 1.030, 1.034, 1.038, 1.042, 1.046, 1.051, 1.055, 1.059,
+                1.065, 1.069, 1.073, 1.077, 1.081, 1.085, 1.089, 1.093, 1.097, 1.102
+            ];
+            
+            const index = Math.round(n);
+            return chart[index] || -1.0;
+        }
+
+        // ---------- 计算逻辑 ----------
+        function computeKappa(v1, ratio, v2, t) {
+            // 基本校验
+            if (v1 <= 0 || ratio <= 0 || v2 < 0 || t < 0) {
+                return { error: '请输入有效正数' };
+            }
+            
+            const deltav = v1 - v2;
+            if (deltav < 0) {
+                return { error: '滴定体积v2不能大于空白体积v1' };
+            }
+            
+            const n = deltav * ratio;
+            
+            // 获取温度校正系数
+            const ft = get_kappa_temperature_correction_factor(t);
+            if (ft < 0) {
+                return { error: '温度错误 (需18~34.5且10*t为5的倍数)' };
+            }
+            
+            // 获取体积校正系数
+            const fv = get_kappa_volume_correction_factor(n);
+            if (fv < 0) {
+                return { error: '体积错误 (n需在(0,49]范围)' };
+            }
+            
+            const kappa = n * fv * ft;
+            const deltavRatio = (deltav / v1) * 100;
+            
+            return {
+                kappa: kappa,
+                fv: fv,
+                ft: ft,
+                deltavRatio: deltavRatio,
+                deltav: deltav,
+                n: n,
+                v1: v1,
+                ratio: ratio,
+                v2: v2,
+                t: t
+            };
+        }
+
+        // ---------- 存储 ----------
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem('kappa_tabs_data');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length === 5) {
+                        tabsData = parsed;
+                        // 保证每个tab有history
+                        tabsData.forEach((tab, idx) => {
+                            if (!tab.history) tab.history = [];
+                            if (!tab.name) tab.name = DEFAULT_TAB_NAMES[idx];
+                            if (tab.v1 === undefined) tab.v1 = '';
+                            if (tab.ratio === undefined) tab.ratio = '';
+                            if (tab.v2 === undefined) tab.v2 = '';
+                            if (tab.t === undefined) tab.t = '';
+                        });
+                        return;
+                    }
+                }
+            } catch (e) {}
+            // 默认初始化
+            tabsData = DEFAULT_TAB_NAMES.map((name, i) => ({
+                name: name,
+                v1: '',
+                ratio: '',
+                v2: '',
+                t: '',
+                history: []
+            }));
+        }
+
+        function saveToStorage() {
+            localStorage.setItem('kappa_tabs_data', JSON.stringify(tabsData));
+        }
+
+        // ---------- 渲染 ----------
+        function renderTabs() {
+            const header = document.getElementById('tabsHeader');
+            header.innerHTML = '';
+            tabsData.forEach((tab, idx) => {
+                const tabDiv = document.createElement('div');
+                tabDiv.className = `tab-item ${idx === activeTabIndex ? 'active' : ''}`;
+                
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'tab-name';
+                nameSpan.textContent = tab.name || DEFAULT_TAB_NAMES[idx];
+                if (tab.name && tab.name.length > 8) {
+                    nameSpan.classList.add('shrink');
+                }
+                
+                const editBtn = document.createElement('button');
+                editBtn.className = 'tab-edit-btn';
+                editBtn.innerHTML = '✎';
+                editBtn.setAttribute('aria-label', '编辑标签名');
+                editBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    showEditNamePrompt(idx);
+                });
+
+                tabDiv.appendChild(nameSpan);
+                tabDiv.appendChild(editBtn);
+                tabDiv.addEventListener('click', () => {
+                    setActiveTab(idx);
+                });
+                header.appendChild(tabDiv);
+            });
+        }
+
+        function renderContent() {
+            const container = document.getElementById('tabContent');
+            const tab = tabsData[activeTabIndex];
+            if (!tab) return;
+
+            container.innerHTML = '';
+
+            // 输入网格 2x2
+            const grid = document.createElement('div');
+            grid.className = 'input-grid';
+
+            const fields = [
+                { key: 'v1', label: '空白实验体积 v1', placeholder: 'mL' },
+                { key: 'ratio', label: '浓度比 ratio', placeholder: '' },
+                { key: 'v2', label: '滴定体积 v2', placeholder: 'mL' },
+                { key: 't', label: '温度 t', placeholder: '℃' }
+            ];
+            fields.forEach(f => {
+                const group = document.createElement('div');
+                group.className = 'input-group';
+                const label = document.createElement('label');
+                label.textContent = f.label;
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.step = 'any';
+                input.placeholder = f.placeholder || '';
+                input.value = tab[f.key] !== undefined ? tab[f.key] : '';
+                input.addEventListener('focus', (e) => e.target.select());
+                input.addEventListener('input', (e) => {
+                    tab[f.key] = e.target.value;
+                    saveToStorage();
+                });
+                group.appendChild(label);
+                group.appendChild(input);
+                grid.appendChild(group);
+            });
+            container.appendChild(grid);
+
+            // 计算按钮
+            const btnWrap = document.createElement('div');
+            btnWrap.className = 'calc-btn-wrap';
+            const calcBtn = document.createElement('button');
+            calcBtn.className = 'calc-btn';
+            calcBtn.textContent = '计算';
+            calcBtn.addEventListener('click', () => {
+                handleCalculate(activeTabIndex);
+            });
+            btnWrap.appendChild(calcBtn);
+            container.appendChild(btnWrap);
+
+            // 结果块
+            const resultBlock = document.createElement('div');
+            resultBlock.className = 'result-block';
+            const resultKeys = [
+                { label: '卡伯值 κ', key: 'kappa', fixed: 2 },
+                { label: '体积校正 fv', key: 'fv', fixed: 3 },
+                { label: '温度校正 ft', key: 'ft', fixed: 4 },
+                { label: 'Δv/v₁ (%)', key: 'deltavRatio', fixed: 2 }
+            ];
+            resultKeys.forEach(rk => {
+                const item = document.createElement('div');
+                item.className = 'result-item';
+                item.id = `result-${rk.key}`;
+                item.innerHTML = `${rk.label}: <span>--</span>`;
+                resultBlock.appendChild(item);
+            });
+            container.appendChild(resultBlock);
+
+            // 历史记录
+            const historyWrap = document.createElement('div');
+            historyWrap.className = 'history-wrap';
+            const historyTitle = document.createElement('div');
+            historyTitle.className = 'history-title';
+            historyTitle.innerHTML = `<span>📋 历史记录</span><span style="font-weight:400;font-size:10px;color:#94a3b8;">${tab.history ? tab.history.length : 0}条</span>`;
+            historyWrap.appendChild(historyTitle);
+
+            const historyList = document.createElement('div');
+            historyList.className = 'history-list';
+            if (tab.history && tab.history.length > 0) {
+                const items = [...tab.history].reverse().slice(0, 20);
+                items.forEach(record => {
+                    const row = document.createElement('div');
+                    row.className = 'history-item';
+                    const timeSpan = document.createElement('span');
+                    timeSpan.className = 'h-time';
+                    timeSpan.textContent = record.time || '';
+                    const dataSpan = document.createElement('span');
+                    dataSpan.className = 'h-data';
+                    dataSpan.innerHTML = `
+                        <span>v₁=${record.v1?.toFixed(1)??''}</span>
+                        <span>ratio=${record.ratio?.toFixed(4)??''}</span>
+                        <span>v₂=${record.v2?.toFixed(1)??''}</span>
+                        <span>t=${record.t?.toFixed(1)??''}</span>
+                        <span>κ=${record.kappa?.toFixed(2)??''}</span>
+                        <span>Δ%=${record.deltavRatio?.toFixed(2)??''}</span>
+                    `;
+                    row.appendChild(timeSpan);
+                    row.appendChild(dataSpan);
+                    historyList.appendChild(row);
+                });
+            } else {
+                const empty = document.createElement('div');
+                empty.className = 'history-empty';
+                empty.textContent = '暂无计算记录';
+                historyList.appendChild(empty);
+            }
+            historyWrap.appendChild(historyList);
+            container.appendChild(historyWrap);
+
+            // 如果已计算过，恢复上次结果显示
+            if (tab.history && tab.history.length > 0) {
+                const last = tab.history[tab.history.length - 1];
+                updateResultDisplay(last);
+            } else {
+                document.querySelectorAll('.result-item span').forEach(el => el.textContent = '--');
+            }
+        }
+
+        // 更新结果块
+        function updateResultDisplay(data) {
+            if (!data) return;
+            const map = {
+                kappa: data.kappa,
+                fv: data.fv,
+                ft: data.ft,
+                deltavRatio: data.deltavRatio
+            };
+            const fixedMap = { kappa: 2, fv: 3, ft: 4, deltavRatio: 2 };
+            Object.keys(map).forEach(key => {
+                const el = document.getElementById(`result-${key}`);
+                if (el) {
+                    const val = map[key];
+                    if (val !== undefined && val !== null && !isNaN(val)) {
+                        const fixed = fixedMap[key] || 2;
+                        el.querySelector('span').textContent = val.toFixed(fixed);
+                    } else {
+                        el.querySelector('span').textContent = '--';
+                    }
+                }
+            });
+        }
+
+        // 计算逻辑
+        function handleCalculate(tabIndex) {
+            const tab = tabsData[tabIndex];
+            if (!tab) return;
+            const v1 = parseFloat(tab.v1);
+            const ratio = parseFloat(tab.ratio);
+            const v2 = parseFloat(tab.v2);
+            const t = parseFloat(tab.t);
+            if (isNaN(v1) || isNaN(ratio) || isNaN(v2) || isNaN(t)) {
+                alert('请完整填写所有输入框 (数值)');
+                return;
+            }
+            const result = computeKappa(v1, ratio, v2, t);
+            if (result.error) {
+                alert(result.error);
+                return;
+            }
+            // 记录历史
+            const record = {
+                time: new Date().toLocaleString('zh-CN', { hour12: false }),
+                v1: result.v1,
+                ratio: result.ratio,
+                v2: result.v2,
+                t: result.t,
+                kappa: result.kappa,
+                deltavRatio: result.deltavRatio,
+                fv: result.fv,
+                ft: result.ft,
+                deltav: result.deltav
+            };
+            tab.history.push(record);
+            saveToStorage();
+            // 更新界面
+            renderContent();
+            // 滚动历史到底部
+            const historyWrap = document.querySelector('.history-wrap');
+            if (historyWrap) historyWrap.scrollTop = historyWrap.scrollHeight;
+            // 更新结果块
+            updateResultDisplay(record);
+        }
+
+        // 设置激活标签
+        function setActiveTab(idx) {
+            if (idx === activeTabIndex) return;
+            activeTabIndex = idx;
+            renderTabs();
+            renderContent();
+            saveToStorage();
+        }
+
+        // 编辑标签名
+        function showEditNamePrompt(idx) {
+            const tab = tabsData[idx];
+            if (!tab) return;
+            const overlay = document.createElement('div');
+            overlay.className = 'edit-prompt-overlay';
+            overlay.innerHTML = `
+                <div class="edit-prompt-box">
+                    <div style="font-weight:600;font-size:16px;margin-bottom:4px;">修改标签名</div>
+                    <input type="text" id="editNameInput" value="${tab.name || ''}" maxlength="20" placeholder="输入新名称">
+                    <div class="btn-row">
+                        <button class="btn-cancel" id="editCancelBtn">取消</button>
+                        <button class="btn-confirm" id="editConfirmBtn">确认</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(overlay);
+            const input = overlay.querySelector('#editNameInput');
+            input.focus();
+            input.select();
+
+            const close = () => { if (overlay.parentNode) overlay.remove(); };
+            overlay.querySelector('#editCancelBtn').addEventListener('click', close);
+            overlay.querySelector('#editConfirmBtn').addEventListener('click', () => {
+                const newName = input.value.trim() || DEFAULT_TAB_NAMES[idx];
+                tab.name = newName;
+                saveToStorage();
+                close();
+                renderTabs();
+                renderContent();
+            });
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) close();
+            });
+        }
+
+        // ---------- 初始化 ----------
+        function init() {
+            loadFromStorage();
+            if (activeTabIndex >= tabsData.length) activeTabIndex = 0;
+            renderTabs();
+            renderContent();
+        }
+
+        init();
+    })();
+</script>
+</body>
+</html>
