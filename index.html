@@ -429,6 +429,19 @@
             return chart[index] ?? -1.0;
         }
 
+        function get_low_kappa_volume_correction_factor(n) {
+            if (n < 6 || n > 16) return -1.0;
+
+            const chart = [
+                1.022, 1.026, 1.030, 1.035, 1.039, 1.044, 1.048, 1.053, 1.057, 1.062,
+                1.066
+            ];
+
+            const index = Math.round(n);
+            return chart[index] ?? -1.0;
+        }
+
+
         // ---------- 计算逻辑 ----------
         function computeKappa(v1, ratio, v2, t, g) {
             if (v1 <= 0 || ratio <= 0 || v2 < 0 || t < 0 || g <= 0) {
@@ -449,13 +462,53 @@
             
             const fv = get_kappa_volume_correction_factor(n);
             if (fv < 0) {
-                return { error: '体积错误 (n需在(0,49]范围)' };
+                return { error: '体积错误 (消耗高锰酸钾体积需在(0,49]范围)' };
             }
             
             // 卡伯值计算公式: kappa = n * fv * ft / g
             const kappa = n * fv * ft / g;
             const deltavRatio = (deltav / v1) * 100;
             
+            return {
+                kappa: kappa,
+                fv: fv,
+                ft: ft,
+                deltavRatio: deltavRatio,
+                deltav: deltav,
+                n: n,
+                v1: v1,
+                ratio: ratio,
+                v2: v2,
+                t: t,
+                g: g
+            };
+        }
+
+        function computeLowKappa(v1, ratio, v2, t, g) {
+            if (v1 <= 0 || ratio <= 0 || v2 < 0 || t < 0 || g <= 0) {
+                return { error: '请输入有效正数' };
+            }
+
+            const deltav = v1 - v2;
+            if (deltav < 0) {
+                return { error: '滴定体积v2不能大于空白体积v1' };
+            }
+
+            const n = deltav * ratio;
+
+            const ft = get_kappa_temperature_correction_factor(t);
+            if (ft < 0) {
+                return { error: '温度错误 (需18~34.5且10*t为5的倍数)' };
+            }
+
+            const fv = get_low_kappa_volume_correction_factor(n);
+            if (fv < 0) {
+                return { error: '体积错误 (低卡伯值 消耗高锰酸钾体积需在[6,16]范围)' };
+            }
+
+            const kappa = n * fv * ft / g;
+            const deltavRatio = (deltav / v1) * 100;
+
             return {
                 kappa: kappa,
                 fv: fv,
@@ -699,6 +752,7 @@
                     <span>t=${record.t?.toFixed(1)??''}</span>
                     <span>κ=${record.kappa?.toFixed(2)??''}</span>
                     <span>Δ%=${record.deltavRatio?.toFixed(2)??''}</span>
+                    <span>${record.mode === 'low' ? '低卡伯' : ''}</span>
                 `;
                 row.appendChild(timeSpan);
                 row.appendChild(dataSpan);
@@ -766,7 +820,9 @@
                 return;
             }
             
-            const result = computeKappa(v1, ratio, v2, t, g);
+            const result = (tabIndex === 4)
+                ? computeLowKappa(v1, ratio, v2, t, g)
+                : computeKappa(v1, ratio, v2, t, g);
             if (result.error) {
                 alert(result.error);
                 return;
@@ -789,6 +845,7 @@
                 fv: result.fv,
                 ft: result.ft,
                 deltav: result.deltav
+                mode: (tabIndex === 4) ? 'low' : 'normal'
             };
             
             tab.history.push(record);
