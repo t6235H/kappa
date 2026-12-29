@@ -461,7 +461,7 @@
             
             const fv = get_kappa_volume_correction_factor(n);
             if (fv < 0) {
-                return { error: '体积错误 (n需在(0,49]范围)' };
+                return { error: '体积错误 (消耗高锰酸钾体积需在(0,49]范围)' };
             }
             
             // 卡伯值计算公式: kappa = n * fv * ft / g
@@ -502,7 +502,7 @@
 
             const fv = get_low_kappa_volume_correction_factor(n);
             if (fv < 0) {
-                return { error: '体积错误 (低卡伯值 n需在[6,16]范围)' };
+                return { error: '体积错误 (低卡伯值 消耗高锰酸钾体积需在[6,16]范围)' };
             }
 
             const kappa = n * fv * ft / g;
